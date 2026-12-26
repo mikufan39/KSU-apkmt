@@ -6,5 +6,6 @@
 rm -rf /data/adb/apkmt 2>/dev/null
 rm -rf /data/local/tmp/apkmt 2>/dev/null
 rm -f /data/local/tmp/apkmt-ui.log 2>/dev/null
+rm -f /data/local/tmp/apkmt-diag-*.txt 2>/dev/null
 
 exit 0

@@ -20,9 +20,9 @@
   if (typeof window.kernelsu !== 'undefined') return;
 
   var DEV = {
-    sdk: '35', release: '15', model: 'Pixel 8 Pro',
+    sdk: '37', release: '17', model: 'Xiaomi 15',
     abi: 'arm64-v8a', abilist: 'arm64-v8a,armeabi-v7a,armeabi',
-    density: '420', densityPhysical: '440', densityOverride: '420', locale: 'zh-CN'
+    density: '460', densityPhysical: '460', densityOverride: '460', locale: 'zh-CN'
   };
   var MODDIR = '/data/adb/modules/apkmt';
 
@@ -112,7 +112,7 @@
 
   function linesInspect(b) {
     var L = [];
-    L.push('META|engine_version|1.3.6');
+    L.push('META|engine_version|1.4.0');
     L.push('META|bundle|' + b.path);
     L.push('META|bundle_size|' + b.size);
     L.push('META|bundle_type|' + b.type);
@@ -188,7 +188,7 @@
 
   function linesDiag() {
     return [
-      'DIAG|engine_version|1.3.6',
+      'DIAG|engine_version|1.4.0',
       'DIAG|uid|0',
       'DIAG|whoami|uid=0(root) gid=0(root)',
       'DIAG|unzip|/data/adb/ksu/bin/busybox unzip',
@@ -218,6 +218,7 @@
       ['F', 'WhatsApp_Messenger_v2.25.11.76_apkmirror.com.apkm', 58130432, 1749711200],
       ['F', '演示应用_v1.3.5_adaptive.apkm', 31457280, 1749900000],
       ['F', 'XposedInstaller_v4.6.2.apk', 4194304, 1749611000],
+      ['F', 'custom_icon.png', 48640, 1749815000],
       ['F', 'notes.txt', 1284, 1749510000],
       ['F', 'IMG_20250612_181233.jpg', 3826176, 1749400000]
     ],
@@ -228,6 +229,11 @@
       ['F', 'YouTube_19.16.39_apkmirror.com.apkm', 120586240, 1749611000],
       ['F', 'Spotify_8.9.84.582_apkmirror.com.apkm', 41943040, 1749550000],
       ['F', 'Google_Maps_11.135.0.xapk', 96468992, 1749490000]
+    ],
+    '/sdcard/Pictures': [
+      ['F', 'avatar.png', 186224, 1749819000],
+      ['F', 'icon.jpg', 98112, 1749815000],
+      ['D', 'Screenshots', 0, 1749809000]
     ],
     '/sdcard': [
       ['D', 'Download', 0, 1749800000],
@@ -296,7 +302,7 @@
       return [[
         '09:31:02 boot ksu=true exec=function spawn=function mInfo=function moddir=' + MODDIR,
         '09:31:03 probe code=0 got=true err=',
-        '09:31:03 diag code=0 engine=1.3.6 sdk=' + DEV.sdk,
+        '09:31:03 diag code=0 engine=1.4.0 sdk=' + DEV.sdk,
         '09:31:05 inspect ok type=apkm entries=12 sel=6 bytes=52024394 unzip=busybox pkg=com.instagram.android',
         '09:31:22 install done exit=0 mode=auto lang=sys result={"pkg":"com.instagram.android"} err='
       ], 0];
@@ -351,6 +357,7 @@
     setTimeout(function () { play(lines, function () { cb.emit('exit', code); }); }, /install/.test(cmdline) ? 2200 : 650);
   }
 
+  window.__apkmt_demo__ = true;
   window.ksu = {
     exec: function (cmd, options, name) {
       var fn = window[name];
@@ -360,7 +367,7 @@
       setTimeout(function () {
         try { fn(r[1] === 0 ? 0 : 0, text, ''); }
         catch (e) { try { fn(0, '', String(e)); } catch (e2) { } }
-      }, 220 + Math.random() * 380);
+      }, 40 + Math.random() * 60);
     },
     spawn: function (command, argsJson, optionsJson, name) {
       setTimeout(function () {
@@ -372,7 +379,12 @@
     toast: function () { },
     fullScreen: function () { },
     enableEdgeToEdge: function () { },
-    moduleInfo: function () { return JSON.stringify({ moduleDir: MODDIR, version: 'v1.3.6', versionCode: 10306 }); },
+    listPackages: function () { return '[]'; },
+    getPackagesInfo: function (json) {
+      var arr = []; try { arr = JSON.parse(json); } catch (e) {}
+      return JSON.stringify(arr.map(function (p) { return { packageName: p, error: 'not found' }; }));
+    },
+    moduleInfo: function () { return JSON.stringify({ moduleDir: MODDIR, version: 'v1.4.0', versionCode: 10400 }); },
     exit: function () { }
   };
 })();

@@ -324,7 +324,7 @@
     'CREATE_FAILED|无法创建安装会话|常见于 ROM 限制静默安装（开发者选项里的「USB 安装/通过 USB 安装应用」需要打开）。',
     'WRITE_FAILED|写入分片失败|重试一次；若反复失败，可能是分片体积过大或存储异常。',
     'COMMIT_FAILED|提交安装失败|展开下方的技术详情，可以看到系统给出的原始原因。',
-    'ENGINE_NO_OUTPUT|引擎没有任何输出|安装脚本没有被执行，或执行中途崩溃了。到「诊断」页确认 apkmt 模块已启用、/data/adb/modules/apkmt/bin/apkmt.sh 存在且可执行，然后重试。',
+    'ENGINE_NO_OUTPUT|引擎没有任何输出|安装脚本没有被执行，或执行中途崩溃了。到「设置」页确认 apkmt 模块已启用、/data/adb/modules/apkmt/bin/apkmt.sh 存在且可执行，然后重试。',
     'INSTALL_FAILED_ALREADY_EXISTS|应用已存在且签名不同|先卸载原应用再装，或换用签名一致的升级包。',
     'INSTALL_FAILED_INVALID_APK|APK 无效或已损坏|重新下载安装包。',
     'INSTALL_FAILED_INSUFFICIENT_STORAGE|存储空间不足|清理空间后重试。',
@@ -334,7 +334,7 @@
     'INSTALL_FAILED_CONFLICTING_PROVIDER|ContentProvider 冲突|已有应用占用了同名 provider，卸载冲突应用。',
     'INSTALL_FAILED_TEST_ONLY|这是 testOnly 包|安装时加 -t；或让打包方去掉 testOnly。',
     'INSTALL_FAILED_INVALID_INSTALL_LOCATION|安装位置无效|清理后重试。',
-    'INSTALL_FAILED_VERIFICATION_FAILURE|安装校验失败|到「诊断」页关闭 adb 安装校验后重装（写入 verifier_verify_adb_installs=0）。',
+    'INSTALL_FAILED_VERIFICATION_FAILURE|安装校验失败|到「设置」页关闭 adb 安装校验后重装（写入 verifier_verify_adb_installs=0）。',
     'INSTALL_FAILED_PACKAGE_CHANGED|包在安装过程中被修改|重新下载后重试。',
     'INSTALL_FAILED_VERSION_DOWNGRADE|不允许降级安装|已装版本更高。想降级需要 root 下改安装器策略或先卸载（会丢数据）。',
     'INSTALL_FAILED_MISSING_SPLIT|缺少必需的分片|回到分片列表，把被排除的 abi / 密度 / 语言分片勾上（用「全选」最稳）。',
@@ -404,7 +404,8 @@
     focusAfterInspect: false,
     testWrite: false,
     errCode: '',
-    okPkg: ''
+    okPkg: '',
+    backTo: null
   };
 
   function engineCmd(sub, rest) {
@@ -435,14 +436,14 @@
     error: ['scrError']
   };
   var BACK = {
-    manager: { view: 'install', scr: '' },
-    running: { view: 'install', scr: '' },
-    done: { view: 'install', scr: '' },
-    error: { view: 'install', scr: '' }
+    manager: { view: 'install', scr: null, back: null },
+    running: { view: 'install', scr: null, back: null },
+    done: { view: 'install', scr: null, back: null },
+    error: { view: 'install', scr: null, back: null }
   };
   var TITLES = {
     install: 'apkmt', manager: '分片', files: '选择安装包',
-    history: '安装历史', diag: '诊断',
+    history: '历史', diag: '设置',
     running: '正在安装', done: '安装完成', error: '安装失败'
   };
 
@@ -467,9 +468,11 @@
       document.body.setAttribute('data-screen', SCREENS[v].indexOf(chosen) >= 0 ? chosen : SCREENS[v][0]);
     }
 
+    var tabView = view;
+    if (view === 'files' || view === 'manager' || view === 'running' || view === 'done' || view === 'error') tabView = 'install';
     var tabs = document.querySelectorAll('.tab');
     for (var t = 0; t < tabs.length; t++) {
-      tabs[t].classList.toggle('is-active', tabs[t].getAttribute('data-view') === view);
+      tabs[t].classList.toggle('is-active', tabs[t].getAttribute('data-view') === tabView);
     }
 
     var backTo = (opts.back === undefined) ? BACK[view] : opts.back;
@@ -478,19 +481,20 @@
 
     S.view = view;
     S.scr = chosen;
+    S.backTo = backTo;
     if (view === 'files') browse(S.dir);
     if (view === 'history') loadHistory();
     if (view === 'diag') loadDiag();
+    if (view === 'history' || view === 'diag') defaultStatus();
   }
 
+  function openFiles() { setScreen('files', null, { back: { view: 'install', scr: null, back: null } }); }
+
   function goBack() {
-    if (S.view === 'manager') { setScreen('install', pkgScreenId()); return; }
-    if (S.view === 'running') {
-      setProgress(0, '准备中', '—', '—');
-      setScreen('install', pkgScreenId());
-      return;
-    }
-    if (S.view === 'done' || S.view === 'error') { setScreen('install', pkgScreenId()); return; }
+    var b = S.backTo;
+    if (!b) return;
+    if (S.view === 'running') setProgress(0, '准备中', '—', '—');
+    setScreen(b.view, b.scr || null, { back: b.back === undefined ? undefined : b.back });
   }
 
   function hasFail() {
@@ -748,31 +752,27 @@
     var chips = byId('pkgChips');
     clear(chips);
     if (chips) {
-      chips.appendChild(tag(BUNDLE_ZH[m.bundle_type] || m.bundle_type || '安装包', 'accent'));
+      if (m.version) chips.appendChild(tag('v' + m.version, 'accent'));
       if (m.bundle_size) chips.appendChild(tag(fmtSize(m.bundle_size)));
-      if (m.version) chips.appendChild(tag('v' + m.version));
-      if (m.version_code) chips.appendChild(tag('build ' + m.version_code));
+      chips.appendChild(tag(BUNDLE_ZH[m.bundle_type] || m.bundle_type || '安装包'));
     }
 
     var kv = byId('pkgKv');
     clear(kv);
     kvInto(kv, '文件名', m.bundle || S.bundle, true, true);
-    if (m.label && m.label !== byId('pkgName').textContent) kvInto(kv, '应用名', m.label);
     kvInto(kv, 'minSdk', m.min_api);
     kvInto(kv, 'targetSdk', m.target_api);
-    kvInto(kv, '原生 ABI', m.device_abi);
-    kvInto(kv, '密度 / 语言', (m.device_density || '?') + 'dpi · ' + (m.device_locale || '?'));
-    if (m.device_density_physical || m.device_density_override) {
-      kvInto(kv, '物理密度 / 覆盖', (m.device_density_physical || '?') + 'dpi · ' + (m.device_density_override || '未覆盖'));
-    }
+    kvInto(kv, 'ABI', m.device_abi);
+    kvInto(kv, '密度', (m.device_density || '?') + ' dpi');
     if (m.selected_abi) kvInto(kv, '选中 ABI', m.selected_abi);
 
     renderSplitsSummary();
     renderSplits();
     // 从「选包」页点进来的（focus=true）就跳到安装页；否则解析期间用户可能已切到
     // 「选包 / 历史 / 诊断」，别把界面硬拽回安装页
-    if (S.focusAfterInspect) { S.focusAfterInspect = false; setScreen('install', 'scrPkg', { title: 'apkmt' }); }
-    else if (!S.view || S.view === 'install') setScreen('install', 'scrPkg', { title: 'apkmt' });
+    var pkgBack = { view: 'files', scr: null, back: { view: 'install', scr: null, back: null } };
+    if (S.focusAfterInspect) { S.focusAfterInspect = false; setScreen('install', 'scrPkg', { title: 'apkmt', back: pkgBack }); }
+    else if (!S.view || S.view === 'install') setScreen('install', 'scrPkg', { title: 'apkmt', back: pkgBack });
     else if (S.view === 'manager') renderSplits();
     defaultStatus();
     loadInstalledVersion(pkg);
@@ -826,9 +826,9 @@
     segIndex(byId('segMode'), 'data-mode', S.mode);
     var note = byId('modeNote');
     if (note) {
-      if (S.mode === 'all') note.textContent = '安装包内全部分片，兼容性最好，占用空间最大。';
-      else if (S.mode === 'manual') note.textContent = '只安装你勾选的分片。基础包始终包含，缺失 ABI / 密度分片可能安装失败。';
-      else note.textContent = '按设备 ABI、屏幕密度与系统语言自动挑选分片。';
+      if (S.mode === 'all') note.textContent = '安装全部分片。';
+      else if (S.mode === 'manual') note.textContent = '只安装勾选的分片。';
+      else note.textContent = '按设备自动挑选分片。';
     }
     renderSplitsSummary();
   }
@@ -849,9 +849,7 @@
     if (sum) sum.textContent = s.n + ' / ' + s.total + ' 个分片 · ' + fmtSize(s.bytes);
     var note = byId('splitNote');
     if (note) {
-      if (S.mode === 'all') note.textContent = '已选全部分片（含其他架构 / 密度 / 语言），体积最大但兼容性最好。';
-      else if (S.mode === 'manual') note.textContent = '手动模式：只安装你勾选的分片。base 必需，缺失 abi / 密度分片可能报 MISSING_SPLIT。';
-      else note.textContent = '推荐模式：按设备 ABI / 密度 / 系统语言自动挑选，等价于 APKMirror Installer 的行为。';
+      note.textContent = '';
     }
   }
 
@@ -1065,7 +1063,7 @@
     if (testWrite) {
       showDone({
         title: '分片校验通过',
-        text: '所有分片都能写入安装会话，真正安装时不会卡在写入阶段。',
+        text: '分片可以正常写入。',
         okPkg: '',
         rows: [
           ['分片', selectionStats().n + ' 个'],
@@ -1079,10 +1077,10 @@
     var rows = [];
     if (ok.pkg) rows.push(['包名', ok.pkg]);
     if (ok.ver) rows.push(['已安装版本', ok.ver]);
-    rows.push(['方式', S.mode === 'auto' ? '推荐分片' : (S.mode === 'all' ? '全部分片' : '手动分片')]);
+    rows.push(['方式', S.mode === 'auto' ? '自动' : (S.mode === 'all' ? '全部' : '手动')]);
     showDone({
       title: '安装成功',
-      text: (S.meta.label || ok.pkg || '应用') + ' 已经装到系统里了。',
+      text: (S.meta.label || ok.pkg || '已安装'),
       okPkg: ok.pkg || '',
       rows: rows
     });
@@ -1109,7 +1107,7 @@
     var kv = byId('errKv');
     clear(kv);
     kvInto(kv, '当前包', S.meta.label || S.bundle, false, false);
-    kvInto(kv, '安装方式', S.mode === 'auto' ? '推荐分片' : (S.mode === 'all' ? '全部分片' : '手动分片'));
+    kvInto(kv, '安装方式', S.mode === 'auto' ? '自动' : (S.mode === 'all' ? '全部' : '手动'));
     kvInto(kv, '错误码', code, true, true);
     if (msg) kvInto(kv, '系统返回', msg, true, true);
     if (err) kvInto(kv, 'stderr', String(err).trim().slice(0, 300), true, true);
@@ -1120,7 +1118,7 @@
 
   /* ============================================================ 选包页 */
 
-  var QUICK = ['/sdcard/Download', '/sdcard', '/storage/emulated/0/Download', '/data/media/0/Download'];
+  var QUICK = ['/sdcard/Download', '/sdcard'];
 
   function joinPath(dir, name) { return (dir.replace(/\/+$/, '') || '') + '/' + name; }
 
@@ -1296,7 +1294,7 @@
       row.appendChild(ic);
       var tx = el('div', 'hrow-tx');
       tx.appendChild(el('div', 'hrow-t', it.pkg || '未知包名'));
-      var mode = it.mode === 'auto' ? '推荐分片' : (it.mode === 'all' ? '全部分片' : (it.mode === 'manual' ? '手动分片' : it.mode));
+      var mode = it.mode === 'auto' ? '自动' : (it.mode === 'all' ? '全部' : (it.mode === 'manual' ? '手动' : it.mode));
       var sub = [fmtTime(it.t), it.ver ? 'v' + it.ver : '', mode].filter(Boolean);
       tx.appendChild(el('div', 'hrow-s', sub.join(' · ')));
       row.appendChild(tx);
@@ -1351,17 +1349,9 @@
           kvInto(kv, '建议', '到 KernelSU 管理器确认 apkmt 模块已启用，然后重新自检。');
         } else {
           kvInto(kv, '机型', vals.device_model);
-          kvInto(kv, '系统', (vals.device_release || '?') + ' · SDK ' + (vals.device_sdk || '?'));
-          kvInto(kv, 'ABI', vals.device_abi);
-          kvInto(kv, '密度 / 区域', (vals.device_density || '?') + 'dpi · ' + (vals.device_locale || '?'));
-          if (vals.device_density_physical || vals.device_density_override) {
-            kvInto(kv, '物理密度 / 覆盖', (vals.device_density_physical || '?') + 'dpi · ' + (vals.device_density_override || '未覆盖'));
-          }
-          if (vals.selected_abi) kvInto(kv, '选中 ABI', vals.selected_abi);
+          kvInto(kv, '系统', 'Android ' + (vals.device_release || '?') + ' · SDK ' + (vals.device_sdk || '?'));
           kvInto(kv, '可用空间', fmtSize(vals.free_data));
-          kvInto(kv, '运行身份', (vals.whoami || '?') + ' · uid ' + (vals.uid || '?'));
-          kvInto(kv, 'unzip', vals.unzip);
-          kvInto(kv, 'pm', vals.pm);
+          kvInto(kv, '引擎', vals.engine_version || '—');
         }
       }
       if (vals.device_model) S.meta.device_model = vals.device_model;
@@ -1378,9 +1368,7 @@
     var box = byId('aboutBox');
     if (!box) return;
     clear(box);
-    kvInto(box, '引擎版本', S.meta.engine_version || '—');
-    kvInto(box, '模块目录', MODDIR, true, true);
-    kvInto(box, '引擎脚本', ENG, true, true);
+    kvInto(box, '版本', S.meta.engine_version || '—');
     kvInto(box, '作者', 'Mikufan');
     var link = el('a', 'kv-link mono dir', REPO_URL);
     link.href = REPO_URL;
@@ -1421,11 +1409,8 @@
       var p = (res.stdout || '').split('---');
       var a = (p[0] || '').trim(), b = (p[1] || '').trim(), c = (p[2] || '').trim();
       clear(kv);
-      kvInto(kv, '状态', a === '0' ? '已关闭（安装不再走校验）' : '开启');
-      kvInto(kv, 'adb 校验值', a === 'null' ? '未设置' : a, true, true);
-      kvInto(kv, '校验总开关', b === 'null' ? '未设置' : b, true, true);
-      kvInto(kv, '用户同意', c === 'null' ? '未设置' : c, true, true);
-      kvInto(kv, '原始值', verifierOriginal || '尚未由本模块修改', true, true);
+      kvInto(kv, '安装校验', a === '0' ? '已关闭' : '开启');
+      if (verifierOriginal) kvInto(kv, '原始值', verifierOriginal, true, true);
     }).catch(function () {
       clear(kv);
       kvInto(kv, '状态', '读取失败');
@@ -1519,7 +1504,7 @@
       ulog('probe code=' + pcode + ' got=' + probeGot + ' err=' + String(perr || '').slice(0, 160));
       if (!probeGot) {
         showBlocked('桥接自检没有通过',
-          '命令已经发出，但没有收到任何输出。到「诊断」页可以查看 WebUI 自检日志，把日志发出来能定位问题。');
+          '命令已经发出，但没有收到任何输出。到「设置」页可以查看 WebUI 自检日志，把日志发出来能定位问题。');
         return;
       }
       setText('bootNote', '正在读取设备与引擎信息…');
@@ -1547,9 +1532,9 @@
         renderAbout();
         ulog('diag code=' + code + ' engine=' + (S.meta.engine_version || '?') + ' sdk=' + (S.device.device_sdk || '?'));
         // 每次打开都落在「选包」页：不自动解析上次的包，由用户挑一个再解析安装
-        setScreen('files', null, { back: null });
+        openFiles();
         ulog('land files ' + (S.dir || ''));
-        maybeDemo();
+        setTimeout(maybeDemo, 100);
       });
     });
   }
@@ -1559,12 +1544,14 @@
     if (!/demo/i.test(window.location.search)) return;
     var m = /demo=([a-z]+)/i.exec(window.location.search);
     var kind = m ? m[1].toLowerCase() : '';
-    if (kind === 'files') { setScreen('files', null, { back: null }); browse('/sdcard/Download'); }
+    if (kind === 'files') { openFiles(); browse('/sdcard/Download'); }
     else if (kind === 'history') { setScreen('history', null, { back: null }); loadHistory(true); }
     else if (kind === 'diag') { setScreen('diag', null, { back: null }); loadDiag(); }
     else if (kind === 'running') {
       setScreen('running', 'scrRunning', { title: '正在安装' });
       setProgress(null, '准备中', '正在创建安装会话…', '—');
+    } else if (kind === 'pkg') {
+      inspect('/sdcard/Download/Instagram_v371.0.0.34.108_apkmirror.com.apkm', null, true);
     }
   }
 
@@ -1593,8 +1580,8 @@
 
     if (byId('btnBack')) byId('btnBack').onclick = goBack;
     if (byId('btnRetryBoot')) byId('btnRetryBoot').onclick = function () { autoBoot(1); };
-    if (byId('btnGoFiles')) byId('btnGoFiles').onclick = function () { setScreen('files', null, { back: null }); };
-    if (byId('btnFailPick')) byId('btnFailPick').onclick = function () { setScreen('files', null, { back: null }); };
+    if (byId('btnGoFiles')) byId('btnGoFiles').onclick = function () { openFiles(); };
+    if (byId('btnFailPick')) byId('btnFailPick').onclick = function () { openFiles(); };
     if (byId('btnFailRetry')) byId('btnFailRetry').onclick = function () { if (S.bundle) inspect(S.bundle); };
 
     if (byId('btnReinspect')) byId('btnReinspect').onclick = function () { if (S.bundle) inspect(S.bundle); };
@@ -1604,7 +1591,7 @@
       segIndex(byId('segPick'), 'data-pick', S.mode === 'all' ? 'all' : (S.mode === 'manual' ? 'none' : 'recommended'));
       setScreen('manager', 'scrManager', { title: '分片' });
     };
-    if (byId('btnSplitsDone')) byId('btnSplitsDone').onclick = function () { setScreen('install', 'scrPkg', { title: 'apkmt' }); };
+    if (byId('btnSplitsDone')) byId('btnSplitsDone').onclick = function () { setScreen('install', 'scrPkg', { title: 'apkmt', back: { view: 'files', scr: null, back: { view: 'install', scr: null, back: null } } }); };
 
     var segMode = byId('segMode');
     if (segMode) {
@@ -1643,7 +1630,7 @@
     if (byId('btnInstall')) byId('btnInstall').onclick = function () { runInstall(false); };
     if (byId('btnTestWrite')) byId('btnTestWrite').onclick = function () { runInstall(true); };
     if (byId('btnErrRetry')) byId('btnErrRetry').onclick = function () { runInstall(S.testWrite); };
-    if (byId('btnErrChoose')) byId('btnErrChoose').onclick = function () { setScreen('files', null, { back: null }); };
+    if (byId('btnErrChoose')) byId('btnErrChoose').onclick = function () { openFiles(); };
     if (byId('btnOpenApp')) byId('btnOpenApp').onclick = function () { openApp(S.okPkg); };
 
     if (byId('optFilter')) byId('optFilter').onchange = function () { browse(S.dir); };
@@ -1669,6 +1656,7 @@
     };
     if (byId('btnVerifierOff')) byId('btnVerifierOff').onclick = function () { setVerifier(true); };
     if (byId('btnVerifierRestore')) byId('btnVerifierRestore').onclick = function () { setVerifier(false); };
+
   }
 
   function markDocked() {
